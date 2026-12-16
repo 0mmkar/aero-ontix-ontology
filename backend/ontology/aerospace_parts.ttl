@@ -1,0 +1,437 @@
+@prefix aero: <http://aero-ontix.io/ontology#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+<http://aero-ontix.io/ontology>
+    a owl:Ontology ;
+    rdfs:label "AERO-ONTIX Aerospace Spare-Part & Multi-Channel Mitigation Ontology"@en ;
+    rdfs:comment "Semantic knowledge graph linking flight spare parts, serial/lot genealogy, certificates, aircraft airworthiness, maintenance work orders, and downstream mitigation channels."@en .
+
+# ==============================================================================
+# OWL CLASSES
+# ==============================================================================
+
+aero:Aircraft          a owl:Class ; rdfs:label "Aircraft" .
+aero:FlightSchedule    a owl:Class ; rdfs:label "Flight Schedule" .
+aero:SparePart         a owl:Class ; rdfs:label "Flight Spare Part" .
+aero:PartLot           a owl:Class ; rdfs:label "Manufacturing Part Lot" .
+aero:Certificate       a owl:Class ; rdfs:label "Airworthiness Certificate" .
+aero:Supplier          a owl:Class ; rdfs:label "OEM / Approved Supplier" .
+aero:Station           a owl:Class ; rdfs:label "MRO Station / Warehouse" .
+aero:WorkOrder         a owl:Class ; rdfs:label "Maintenance Work Order" .
+aero:Channel           a owl:Class ; rdfs:label "Mitigation Channel" .
+aero:ErrorIncident     a owl:Class ; rdfs:label "Detected Part Anomaly" .
+
+# ==============================================================================
+# OBJECT PROPERTIES
+# ==============================================================================
+
+aero:currentStation        a owl:ObjectProperty ; rdfs:domain aero:Aircraft ; rdfs:range aero:Station .
+aero:hasActiveFlight       a owl:ObjectProperty ; rdfs:domain aero:Aircraft ; rdfs:range aero:FlightSchedule .
+aero:installedOn           a owl:ObjectProperty ; rdfs:domain aero:SparePart ; rdfs:range aero:Aircraft .
+aero:storedAt              a owl:ObjectProperty ; rdfs:domain aero:SparePart ; rdfs:range aero:Station .
+aero:belongsToLot          a owl:ObjectProperty ; rdfs:domain aero:SparePart ; rdfs:range aero:PartLot .
+aero:hasCertificate        a owl:ObjectProperty ; rdfs:domain aero:SparePart ; rdfs:range aero:Certificate .
+aero:suppliedBy            a owl:ObjectProperty ; rdfs:domain aero:PartLot ;   rdfs:range aero:Supplier .
+aero:referencesPart        a owl:ObjectProperty ; rdfs:domain aero:WorkOrder ; rdfs:range aero:SparePart .
+aero:targetsAircraft       a owl:ObjectProperty ; rdfs:domain aero:WorkOrder ; rdfs:range aero:Aircraft .
+aero:atStation             a owl:ObjectProperty ; rdfs:domain aero:WorkOrder ; rdfs:range aero:Station .
+aero:affectsPart           a owl:ObjectProperty ; rdfs:domain aero:ErrorIncident ; rdfs:range aero:SparePart .
+aero:propagatesToChannel   a owl:ObjectProperty ; rdfs:domain aero:ErrorIncident ; rdfs:range aero:Channel .
+
+# ==============================================================================
+# DATATYPE PROPERTIES
+# ==============================================================================
+
+aero:tailNumber            a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:aircraftModel         a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:airworthinessStatus   a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:flightNumber          a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:route                 a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:departureInMinutes    a owl:DatatypeProperty ; rdfs:range xsd:integer .
+aero:passengerCount        a owl:DatatypeProperty ; rdfs:range xsd:integer .
+aero:aogHourlyCostUsd      a owl:DatatypeProperty ; rdfs:range xsd:integer .
+
+aero:partNumber            a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:serialNumber          a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:partName              a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:ataChapter            a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:partStatus            a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:criticality           a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:remainingHours        a owl:DatatypeProperty ; rdfs:range xsd:integer .
+aero:lifeLimitHours        a owl:DatatypeProperty ; rdfs:range xsd:integer .
+aero:calibrationStatus     a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:unitCostUsd           a owl:DatatypeProperty ; rdfs:range xsd:integer .
+
+aero:lotCode               a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:lotStatus             a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:manufacturedDate      a owl:DatatypeProperty ; rdfs:range xsd:string .
+
+aero:certType              a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:certNumber            a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:certValid             a owl:DatatypeProperty ; rdfs:range xsd:boolean .
+aero:traceabilityVerified  a owl:DatatypeProperty ; rdfs:range xsd:boolean .
+
+aero:stationCode           a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:stationName           a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:supplierName          a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:auditScore            a owl:DatatypeProperty ; rdfs:range xsd:integer .
+aero:workOrderStatus       a owl:DatatypeProperty ; rdfs:range xsd:string .
+
+aero:channelCode           a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:channelName           a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:targetSystem          a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:channelOwner          a owl:DatatypeProperty ; rdfs:range xsd:string .
+aero:slaSeconds            a owl:DatatypeProperty ; rdfs:range xsd:integer .
+aero:channelStatus         a owl:DatatypeProperty ; rdfs:range xsd:string .
+
+# ==============================================================================
+# MRO STATIONS & WAREHOUSES
+# ==============================================================================
+
+aero:STN_JFK a aero:Station ;
+    rdfs:label "JFK Hangar 4 Line MRO" ;
+    aero:stationCode "JFK-H4" ;
+    aero:stationName "New York JFK Hangar 4 - Line MRO" .
+
+aero:STN_FRA a aero:Station ;
+    rdfs:label "FRA EASA Bay 2" ;
+    aero:stationCode "FRA-B2" ;
+    aero:stationName "Frankfurt Main Base - EASA Bay 2" .
+
+aero:STN_DXB a aero:Station ;
+    rdfs:label "DXB Wing Hub" ;
+    aero:stationCode "DXB-MRO" ;
+    aero:stationName "Dubai Wing MRO & Rotables Hub" .
+
+aero:STN_SIN a aero:Station ;
+    rdfs:label "SIN Changi Vault" ;
+    aero:stationCode "SIN-RV1" ;
+    aero:stationName "Singapore Changi Rotables Vault" .
+
+# ==============================================================================
+# SUPPLIERS & PART LOTS
+# ==============================================================================
+
+aero:SUP_MOOG a aero:Supplier ;
+    rdfs:label "Moog Flight Controls" ;
+    aero:supplierName "Moog Aircraft Group - East Aurora" ;
+    aero:auditScore 96 .
+
+aero:SUP_SAFRAN a aero:Supplier ;
+    rdfs:label "Safran Aero" ;
+    aero:supplierName "Safran Landing & Propulsion Systems" ;
+    aero:auditScore 98 .
+
+aero:SUP_COLLINS a aero:Supplier ;
+    rdfs:label "Collins Aerospace" ;
+    aero:supplierName "Collins Avionics & Flight Systems" ;
+    aero:auditScore 97 .
+
+aero:SUP_HONEYWELL a aero:Supplier ;
+    rdfs:label "Honeywell Aerospace" ;
+    aero:supplierName "Honeywell Thermal & Bleed Systems" ;
+    aero:auditScore 95 .
+
+aero:LOT_HYD_99B a aero:PartLot ;
+    rdfs:label "LOT-HYD-99B" ;
+    aero:lotCode "LOT-HYD-99B" ;
+    aero:lotStatus "RELEASED" ;
+    aero:manufacturedDate "2026-03-14" ;
+    aero:suppliedBy aero:SUP_MOOG .
+
+aero:LOT_AVN_71C a aero:PartLot ;
+    rdfs:label "LOT-AVN-71C" ;
+    aero:lotCode "LOT-AVN-71C" ;
+    aero:lotStatus "RELEASED" ;
+    aero:manufacturedDate "2026-06-02" ;
+    aero:suppliedBy aero:SUP_COLLINS .
+
+aero:LOT_BLE_62E a aero:PartLot ;
+    rdfs:label "LOT-BLE-62E" ;
+    aero:lotCode "LOT-BLE-62E" ;
+    aero:lotStatus "RELEASED" ;
+    aero:manufacturedDate "2026-04-28" ;
+    aero:suppliedBy aero:SUP_HONEYWELL .
+
+aero:LOT_TRB_44A a aero:PartLot ;
+    rdfs:label "LOT-TRB-44A" ;
+    aero:lotCode "LOT-TRB-44A" ;
+    aero:lotStatus "RELEASED" ;
+    aero:manufacturedDate "2025-11-20" ;
+    aero:suppliedBy aero:SUP_SAFRAN .
+
+# ==============================================================================
+# FLIGHT SCHEDULES & AIRCRAFT FLEET
+# ==============================================================================
+
+aero:FLT_AX104 a aero:FlightSchedule ;
+    rdfs:label "AX-104 (JFK -> LHR)" ;
+    aero:flightNumber "AX-104" ;
+    aero:route "JFK -> LHR" ;
+    aero:departureInMinutes 185 ;
+    aero:passengerCount 284 ;
+    aero:aogHourlyCostUsd 18500 .
+
+aero:FLT_DL402 a aero:FlightSchedule ;
+    rdfs:label "DL-402 (FRA -> SIN)" ;
+    aero:flightNumber "DL-402" ;
+    aero:route "FRA -> SIN" ;
+    aero:departureInMinutes 290 ;
+    aero:passengerCount 312 ;
+    aero:aogHourlyCostUsd 22000 .
+
+aero:FLT_MX819 a aero:FlightSchedule ;
+    rdfs:label "MX-819 (DXB -> BOM)" ;
+    aero:flightNumber "MX-819" ;
+    aero:route "DXB -> BOM" ;
+    aero:departureInMinutes 125 ;
+    aero:passengerCount 178 ;
+    aero:aogHourlyCostUsd 14200 .
+
+aero:FLT_NX210 a aero:FlightSchedule ;
+    rdfs:label "NX-210 (SIN -> HND)" ;
+    aero:flightNumber "NX-210" ;
+    aero:route "SIN -> HND" ;
+    aero:departureInMinutes 540 ;
+    aero:passengerCount 194 ;
+    aero:aogHourlyCostUsd 13800 .
+
+aero:AC_N787AX a aero:Aircraft ;
+    rdfs:label "N787AX (B787-9)" ;
+    aero:tailNumber "N787AX" ;
+    aero:aircraftModel "Boeing 787-9 Dreamliner" ;
+    aero:airworthinessStatus "AIRWORTHY" ;
+    aero:currentStation aero:STN_JFK ;
+    aero:hasActiveFlight aero:FLT_AX104 .
+
+aero:AC_N350DL a aero:Aircraft ;
+    rdfs:label "N350DL (A350-900)" ;
+    aero:tailNumber "N350DL" ;
+    aero:aircraftModel "Airbus A350-900" ;
+    aero:airworthinessStatus "AIRWORTHY" ;
+    aero:currentStation aero:STN_FRA ;
+    aero:hasActiveFlight aero:FLT_DL402 .
+
+aero:AC_N737MX a aero:Aircraft ;
+    rdfs:label "N737MX (B737 MAX 9)" ;
+    aero:tailNumber "N737MX" ;
+    aero:aircraftModel "Boeing 737 MAX 9" ;
+    aero:airworthinessStatus "AIRWORTHY" ;
+    aero:currentStation aero:STN_DXB ;
+    aero:hasActiveFlight aero:FLT_MX819 .
+
+aero:AC_N321NX a aero:Aircraft ;
+    rdfs:label "N321NX (A321neo)" ;
+    aero:tailNumber "N321NX" ;
+    aero:aircraftModel "Airbus A321neo" ;
+    aero:airworthinessStatus "MAINTENANCE_CHECK" ;
+    aero:currentStation aero:STN_SIN ;
+    aero:hasActiveFlight aero:FLT_NX210 .
+
+# ==============================================================================
+# CERTIFICATES
+# ==============================================================================
+
+aero:CERT_8130_44109 a aero:Certificate ;
+    rdfs:label "FAA 8130-3 #44109" ;
+    aero:certType "FAA 8130-3" ;
+    aero:certNumber "8130-US-2026-44109" ;
+    aero:certValid true ;
+    aero:traceabilityVerified true .
+
+aero:CERT_8130_44112 a aero:Certificate ;
+    rdfs:label "FAA 8130-3 #44112" ;
+    aero:certType "FAA 8130-3" ;
+    aero:certNumber "8130-US-2026-44112" ;
+    aero:certValid true ;
+    aero:traceabilityVerified true .
+
+aero:CERT_EASA_77210 a aero:Certificate ;
+    rdfs:label "EASA Form 1 #77210" ;
+    aero:certType "EASA Form 1" ;
+    aero:certNumber "EASA-DE-2026-77210" ;
+    aero:certValid true ;
+    aero:traceabilityVerified true .
+
+aero:CERT_8130_50288 a aero:Certificate ;
+    rdfs:label "FAA 8130-3 #50288" ;
+    aero:certType "FAA 8130-3" ;
+    aero:certNumber "8130-US-2026-50288" ;
+    aero:certValid true ;
+    aero:traceabilityVerified true .
+
+aero:CERT_EASA_88412 a aero:Certificate ;
+    rdfs:label "EASA Form 1 #88412" ;
+    aero:certType "EASA Form 1" ;
+    aero:certNumber "EASA-FR-2025-88412" ;
+    aero:certValid true ;
+    aero:traceabilityVerified true .
+
+# ==============================================================================
+# SPARE PARTS (4 PRIMARY INSTALLED UNITS + 1 LOT SIBLING FOR RECALL DEMO)
+# ==============================================================================
+
+aero:PART_HYD_44109 a aero:SparePart ;
+    rdfs:label "Wing Actuator #44109" ;
+    aero:partNumber "MG-2714-ACT" ;
+    aero:serialNumber "SN-HYD-44109" ;
+    aero:partName "Wing Aileron Actuator" ;
+    aero:ataChapter "27-14" ;
+    aero:partStatus "SERVICEABLE" ;
+    aero:criticality "NO_GO_MEL_CAT_A" ;
+    aero:remainingHours 1420 ;
+    aero:lifeLimitHours 5000 ;
+    aero:calibrationStatus "VALID" ;
+    aero:unitCostUsd 64500 ;
+    aero:installedOn aero:AC_N787AX ;
+    aero:belongsToLot aero:LOT_HYD_99B ;
+    aero:hasCertificate aero:CERT_8130_44109 .
+
+aero:PART_HYD_44112 a aero:SparePart ;
+    rdfs:label "Actuator Stock #44112" ;
+    aero:partNumber "MG-2714-ACT" ;
+    aero:serialNumber "SN-HYD-44112" ;
+    aero:partName "Wing Aileron Actuator (Warehouse)" ;
+    aero:ataChapter "27-14" ;
+    aero:partStatus "SERVICEABLE" ;
+    aero:criticality "NO_GO_MEL_CAT_A" ;
+    aero:remainingHours 3200 ;
+    aero:lifeLimitHours 5000 ;
+    aero:calibrationStatus "VALID" ;
+    aero:unitCostUsd 64500 ;
+    aero:storedAt aero:STN_JFK ;
+    aero:belongsToLot aero:LOT_HYD_99B ;
+    aero:hasCertificate aero:CERT_8130_44112 .
+
+aero:PART_AVN_77210 a aero:SparePart ;
+    rdfs:label "Flight Computer #77210" ;
+    aero:partNumber "COL-FCC-900" ;
+    aero:serialNumber "SN-AVN-77210" ;
+    aero:partName "Flight Control Computer" ;
+    aero:ataChapter "27-90" ;
+    aero:partStatus "SERVICEABLE" ;
+    aero:criticality "CRITICAL_AVIONICS" ;
+    aero:remainingHours 4100 ;
+    aero:lifeLimitHours 8000 ;
+    aero:calibrationStatus "VALID" ;
+    aero:unitCostUsd 142000 ;
+    aero:installedOn aero:AC_N350DL ;
+    aero:belongsToLot aero:LOT_AVN_71C ;
+    aero:hasCertificate aero:CERT_EASA_77210 .
+
+aero:PART_BLE_50288 a aero:SparePart ;
+    rdfs:label "Bleed Valve #50288" ;
+    aero:partNumber "HW-3611-PCV" ;
+    aero:serialNumber "SN-BLE-50288" ;
+    aero:partName "Bleed Air Precooler Valve" ;
+    aero:ataChapter "36-11" ;
+    aero:partStatus "SERVICEABLE" ;
+    aero:criticality "MEL_CAT_B" ;
+    aero:remainingHours 640 ;
+    aero:lifeLimitHours 4000 ;
+    aero:calibrationStatus "VALID" ;
+    aero:unitCostUsd 28900 ;
+    aero:installedOn aero:AC_N737MX ;
+    aero:belongsToLot aero:LOT_BLE_62E ;
+    aero:hasCertificate aero:CERT_8130_50288 .
+
+aero:PART_TRB_88412 a aero:SparePart ;
+    rdfs:label "Turbine Blade #88412" ;
+    aero:partNumber "SAF-7251-HPT" ;
+    aero:serialNumber "SN-TRB-88412" ;
+    aero:partName "Engine Turbine Blade Set" ;
+    aero:ataChapter "72-51" ;
+    aero:partStatus "SERVICEABLE" ;
+    aero:criticality "LIFE_LIMITED_PART" ;
+    aero:remainingHours 210 ;
+    aero:lifeLimitHours 3000 ;
+    aero:calibrationStatus "VALID" ;
+    aero:unitCostUsd 215000 ;
+    aero:installedOn aero:AC_N321NX ;
+    aero:belongsToLot aero:LOT_TRB_44A ;
+    aero:hasCertificate aero:CERT_EASA_88412 .
+
+# ==============================================================================
+# ACTIVE MAINTENANCE WORK ORDERS
+# ==============================================================================
+
+aero:WO_9045 a aero:WorkOrder ;
+    rdfs:label "WO-9045 Pre-Flight Hydraulic Check" ;
+    aero:workOrderStatus "OPEN" ;
+    aero:referencesPart aero:PART_HYD_44109 ;
+    aero:targetsAircraft aero:AC_N787AX ;
+    aero:atStation aero:STN_JFK .
+
+aero:WO_9078 a aero:WorkOrder ;
+    rdfs:label "WO-9078 Bench Stock Reserve Issue" ;
+    aero:workOrderStatus "OPEN" ;
+    aero:referencesPart aero:PART_HYD_44112 ;
+    aero:atStation aero:STN_JFK .
+
+aero:WO_9012 a aero:WorkOrder ;
+    rdfs:label "WO-9012 Borescope & HPT Life Inspection" ;
+    aero:workOrderStatus "OPEN" ;
+    aero:referencesPart aero:PART_TRB_88412 ;
+    aero:targetsAircraft aero:AC_N321NX ;
+    aero:atStation aero:STN_SIN .
+
+# ==============================================================================
+# SIX ENTERPRISE PROPAGATION CHANNELS
+# ==============================================================================
+
+aero:CH_ERP_SAP a aero:Channel ;
+    rdfs:label "SAP S/4HANA MRO" ;
+    aero:channelCode "ERP_INVENTORY" ;
+    aero:channelName "SAP S/4HANA MRO Inventory" ;
+    aero:targetSystem "SAP-MRO-CORE" ;
+    aero:channelOwner "Global Rotables Inventory Control" ;
+    aero:slaSeconds 15 ;
+    aero:channelStatus "NOMINAL" .
+
+aero:CH_FLIGHT_OPS a aero:Channel ;
+    rdfs:label "AIMS Flight Ops" ;
+    aero:channelCode "FLIGHT_OPS" ;
+    aero:channelName "AIMS Flight Operations & Dispatch" ;
+    aero:targetSystem "AIMS-DISPATCH" ;
+    aero:channelOwner "Network Duty Flight Dispatcher" ;
+    aero:slaSeconds 10 ;
+    aero:channelStatus "NOMINAL" .
+
+aero:CH_MAINT_AMOS a aero:Channel ;
+    rdfs:label "AMOS Maintenance" ;
+    aero:channelCode "MAINT_EXECUTION" ;
+    aero:channelName "AMOS / Trax Maintenance Execution" ;
+    aero:targetSystem "AMOS-ENGINEERING" ;
+    aero:channelOwner "Line Maintenance Station Lead" ;
+    aero:slaSeconds 20 ;
+    aero:channelStatus "NOMINAL" .
+
+aero:CH_SUPPLY_CHAIN a aero:Channel ;
+    rdfs:label "AeroXchange Supply" ;
+    aero:channelCode "SUPPLY_CHAIN" ;
+    aero:channelName "AeroXchange Procurement & SCAR" ;
+    aero:targetSystem "AEROXCHANGE-B2B" ;
+    aero:channelOwner "AOG Desk & Supplier Quality" ;
+    aero:slaSeconds 30 ;
+    aero:channelStatus "NOMINAL" .
+
+aero:CH_COMPLIANCE a aero:Channel ;
+    rdfs:label "FAA / EASA Compliance" ;
+    aero:channelCode "REGULATORY_QA" ;
+    aero:channelName "FAA / EASA Airworthiness & QA" ;
+    aero:targetSystem "REG-SDR-PORTAL" ;
+    aero:channelOwner "Chief Airworthiness Inspector" ;
+    aero:slaSeconds 25 ;
+    aero:channelStatus "NOMINAL" .
+
+aero:CH_COMMS_ACARS a aero:Channel ;
+    rdfs:label "ACARS & Crew Comms" ;
+    aero:channelCode "CREW_COMMS" ;
+    aero:channelName "ACARS / Engineering Command Bridge" ;
+    aero:targetSystem "ACARS-MCC-HUB" ;
+    aero:channelOwner "MCC Operations Command" ;
+    aero:slaSeconds 10 ;
+    aero:channelStatus "NOMINAL" .

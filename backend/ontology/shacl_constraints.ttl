@@ -1,0 +1,128 @@
+@prefix aero: <http://aero-ontix.io/ontology#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+# ==============================================================================
+# SHACL SHAPE 1: An AIRWORTHY aircraft cannot fly with a non-SERVICEABLE part
+# ==============================================================================
+
+aero:InstalledPartServiceabilityShape
+    a sh:NodeShape ;
+    sh:targetClass aero:SparePart ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:severity sh:Violation ;
+        sh:message "CRITICAL AIRWORTHINESS VIOLATION: Non-serviceable spare part {$serial} (status: {$status}) is still installed on AIRWORTHY aircraft {$tail}." ;
+        sh:select """
+            PREFIX aero: <http://aero-ontix.io/ontology#>
+            SELECT $this ?serial ?status ?tail
+            WHERE {
+                $this aero:serialNumber ?serial ;
+                      aero:partStatus ?status ;
+                      aero:installedOn ?ac .
+                ?ac aero:tailNumber ?tail ;
+                    aero:airworthinessStatus "AIRWORTHY" .
+                FILTER (?status != "SERVICEABLE")
+            }
+        """ ;
+    ] .
+
+# ==============================================================================
+# SHACL SHAPE 2: Installed part on AIRWORTHY aircraft must have remainingHours > 0
+# ==============================================================================
+
+aero:InstalledPartLifeLimitShape
+    a sh:NodeShape ;
+    sh:targetClass aero:SparePart ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:severity sh:Violation ;
+        sh:message "LIFE-LIMIT VIOLATION: Part {$serial} on AIRWORTHY aircraft {$tail} has exhausted remainingHours ({$hrs})." ;
+        sh:select """
+            PREFIX aero: <http://aero-ontix.io/ontology#>
+            SELECT $this ?serial ?tail ?hrs
+            WHERE {
+                $this aero:serialNumber ?serial ;
+                      aero:remainingHours ?hrs ;
+                      aero:installedOn ?ac .
+                ?ac aero:tailNumber ?tail ;
+                    aero:airworthinessStatus "AIRWORTHY" .
+                FILTER (?hrs <= 0)
+            }
+        """ ;
+    ] .
+
+# ==============================================================================
+# SHACL SHAPE 3: SERVICEABLE part must hold a valid, traceable Certificate
+# ==============================================================================
+
+aero:PartCertificateValidityShape
+    a sh:NodeShape ;
+    sh:targetClass aero:SparePart ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:severity sh:Violation ;
+        sh:message "CERTIFICATION TRACEABILITY VIOLATION: Serviceable part {$serial} relies on invalid or unverified certificate {$certNum}." ;
+        sh:select """
+            PREFIX aero: <http://aero-ontix.io/ontology#>
+            SELECT $this ?serial ?certNum
+            WHERE {
+                $this aero:serialNumber ?serial ;
+                      aero:partStatus "SERVICEABLE" ;
+                      aero:hasCertificate ?cert .
+                ?cert aero:certNumber ?certNum ;
+                      aero:certValid ?valid ;
+                      aero:traceabilityVerified ?trace .
+                FILTER (?valid = false || ?trace = false)
+            }
+        """ ;
+    ] .
+
+# ==============================================================================
+# SHACL SHAPE 4: SERVICEABLE part cannot belong to a RECALLED/CONTAMINATED Lot
+# ==============================================================================
+
+aero:LotContaminationShape
+    a sh:NodeShape ;
+    sh:targetClass aero:SparePart ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:severity sh:Violation ;
+        sh:message "LOT GENEALOGY VIOLATION: Part {$serial} remains marked SERVICEABLE despite belonging to {$lotStatus} lot {$lotCode}." ;
+        sh:select """
+            PREFIX aero: <http://aero-ontix.io/ontology#>
+            SELECT $this ?serial ?lotCode ?lotStatus
+            WHERE {
+                $this aero:serialNumber ?serial ;
+                      aero:partStatus "SERVICEABLE" ;
+                      aero:belongsToLot ?lot .
+                ?lot aero:lotCode ?lotCode ;
+                     aero:lotStatus ?lotStatus .
+                FILTER (?lotStatus != "RELEASED")
+            }
+        """ ;
+    ] .
+
+# ==============================================================================
+# SHACL SHAPE 5: SERVICEABLE part must not have calibration drift or expiry
+# ==============================================================================
+
+aero:CalibrationStatusShape
+    a sh:NodeShape ;
+    sh:targetClass aero:SparePart ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:severity sh:Violation ;
+        sh:message "CALIBRATION DRIFT VIOLATION: Serviceable part {$serial} exhibits calibration status '{$cal}'." ;
+        sh:select """
+            PREFIX aero: <http://aero-ontix.io/ontology#>
+            SELECT $this ?serial ?cal
+            WHERE {
+                $this aero:serialNumber ?serial ;
+                      aero:partStatus "SERVICEABLE" ;
+                      aero:calibrationStatus ?cal .
+                FILTER (?cal != "VALID")
+            }
+        """ ;
+    ] .
