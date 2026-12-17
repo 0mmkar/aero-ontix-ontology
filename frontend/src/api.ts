@@ -25,6 +25,7 @@ export const api = {
     request<{
       status: string;
       gemini_key_configured: boolean;
+      gemini_provider?: string;
       models: GeminiModelInfo[];
       triple_count: number;
       shacl_conforms: boolean;

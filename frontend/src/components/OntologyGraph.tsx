@@ -31,6 +31,26 @@ interface OntologyGraphProps {
 
 const VIEW_W = 1320;
 const VIEW_H = 760;
+const GROUP_HEADER = 20;
+const GROUP_PADDING = 6;
+const GROUP_GAP = 7;
+const NODE_GAP = 5;
+
+interface EntityGroup {
+  type: string;
+  label: string;
+  nodes: GraphNode[];
+}
+
+interface GroupRegion {
+  type: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  count: number;
+}
 
 const TYPE_STYLE: Record<string, { accent: string; surface: string }> = {
   ErrorIncident: { accent: '#f43f5e', surface: 'rgba(69, 10, 26, 0.92)' },
@@ -85,36 +105,89 @@ function getFriendlyLabel(node: GraphNode): string {
   return node.label;
 }
 
-function computeCausalLayout(visibleNodes: GraphNode[]): Record<string, { x: number; y: number }> {
+function computeCausalLayout(visibleNodes: GraphNode[], cardWidth: number, cardHeight: number) {
   const pos: Record<string, { x: number; y: number }> = {};
+  const regions: GroupRegion[] = [];
 
-  // Exact 04:41 4-Column Causal Flow:
-  // Col 1: Vendors, Lots & Safety Tags (together on left)
-  // Col 2: Flight Spare Parts
-  // Col 3: Aircraft, Flights, Repair Tickets & Airports
-  // Col 4: 6 Connected Systems
-  const col1Provenance: GraphNode[] = [];
-  const col1Incidents: GraphNode[] = [];
-  const col2Parts: GraphNode[] = [];
-  const col3Operations: GraphNode[] = [];
-  const col4Channels: GraphNode[] = [];
+  const groupsFor = (definitions: [string, string][]): EntityGroup[] =>
+    definitions.map(([type, label]) => ({
+      type,
+      label,
+      nodes: visibleNodes.filter((node) => node.node_type === type),
+    })).filter((group) => group.nodes.length > 0);
 
-  for (const n of visibleNodes) {
-    if (n.node_type === 'ErrorIncident') col1Incidents.push(n);
-    else if (n.node_type === 'PartLot' || n.node_type === 'Certificate' || n.node_type === 'Supplier')
-      col1Provenance.push(n);
-    else if (n.node_type === 'SparePart') col2Parts.push(n);
-    else if (n.node_type === 'Channel') col4Channels.push(n);
-    else col3Operations.push(n); // Aircraft, FlightSchedule, WorkOrder, Station
+  const provenanceGroups = groupsFor([
+    ['ErrorIncident', 'Active Incidents'],
+    ['Certificate', 'Safety Certificates'],
+    ['PartLot', 'Manufacturing Lots'],
+    ['Supplier', 'Manufacturers'],
+  ]);
+  const operationGroups = groupsFor([
+    ['Aircraft', 'Aircraft'],
+    ['FlightSchedule', 'Scheduled Flights'],
+    ['WorkOrder', 'Maintenance Orders'],
+    ['Station', 'MRO Stations'],
+  ]);
+  const col2Parts = visibleNodes.filter((node) => node.node_type === 'SparePart');
+  const col4Channels = visibleNodes.filter((node) => node.node_type === 'Channel');
+
+  const placedTypes = new Set([
+    ...provenanceGroups.map((group) => group.type),
+    ...operationGroups.map((group) => group.type),
+    'SparePart', 'Channel',
+  ]);
+  const otherNodes = visibleNodes.filter((node) => !placedTypes.has(node.node_type));
+  if (otherNodes.length) {
+    operationGroups.push({ type: 'Other', label: 'Other Entities', nodes: otherNodes });
   }
 
-  const opOrder: Record<string, number> = {
-    Aircraft: 1,
-    FlightSchedule: 2,
-    WorkOrder: 3,
-    Station: 4,
+  const minimumHeight = (groups: EntityGroup[]) => groups.reduce(
+    (total, group) =>
+      total + GROUP_HEADER + GROUP_PADDING + group.nodes.length * cardHeight
+      + (group.nodes.length - 1) * NODE_GAP,
+    Math.max(0, groups.length - 1) * GROUP_GAP,
+  );
+  const top = 50;
+  const bottom = 42;
+  const viewHeight = Math.max(
+    VIEW_H,
+    top + bottom + minimumHeight(provenanceGroups),
+    top + bottom + minimumHeight(operationGroups),
+    top + bottom + Math.max(col2Parts.length, col4Channels.length) * (cardHeight + NODE_GAP),
+  );
+  const availableHeight = viewHeight - top - bottom;
+
+  const placeGroups = (groups: EntityGroup[], x: number) => {
+    if (!groups.length) return;
+    const extra = availableHeight - minimumHeight(groups);
+    const memberGaps = groups.reduce((count, group) => count + group.nodes.length - 1, 0);
+    const sectionGaps = groups.length - 1;
+    const addedSpacing = extra / Math.max(1, memberGaps + sectionGaps);
+    const nodeGap = NODE_GAP + addedSpacing;
+    const groupGap = GROUP_GAP + addedSpacing;
+    let y = top + (groups.length === 1 && memberGaps === 0 ? extra / 2 : 0);
+
+    for (const group of groups) {
+      const height = GROUP_HEADER + GROUP_PADDING
+        + group.nodes.length * cardHeight + (group.nodes.length - 1) * nodeGap;
+      regions.push({
+        type: group.type,
+        label: group.label,
+        x: x - cardWidth / 2 - 9,
+        y,
+        width: cardWidth + 18,
+        height,
+        count: group.nodes.length,
+      });
+      group.nodes.forEach((node, index) => {
+        pos[node.id] = {
+          x,
+          y: y + GROUP_HEADER + cardHeight / 2 + index * (cardHeight + nodeGap),
+        };
+      });
+      y += height + groupGap;
+    }
   };
-  col3Operations.sort((a, b) => (opOrder[a.node_type] || 9) - (opOrder[b.node_type] || 9));
 
   const placeSpread = (list: GraphNode[], x: number, yMin: number, yMax: number) => {
     if (list.length === 0) return;
@@ -128,18 +201,12 @@ function computeCausalLayout(visibleNodes: GraphNode[]): Record<string, { x: num
     });
   };
 
-  if (col1Incidents.length > 0) {
-    placeSpread(col1Incidents, 165, 76, 76 + (col1Incidents.length - 1) * 64);
-    placeSpread(col1Provenance, 165, 165, 685);
-  } else {
-    placeSpread(col1Provenance, 165, 95, 675);
-  }
+  placeGroups(provenanceGroups, 165);
+  placeSpread(col2Parts, 470, 95, viewHeight - 85);
+  placeGroups(operationGroups, 795);
+  placeSpread(col4Channels, 1135, 100, viewHeight - 90);
 
-  placeSpread(col2Parts, 470, 95, 675);
-  placeSpread(col3Operations, 795, 95, 675);
-  placeSpread(col4Channels, 1135, 100, 670);
-
-  return pos;
+  return { positions: pos, regions, viewHeight };
 }
 
 export const OntologyGraph: React.FC<OntologyGraphProps> = ({
@@ -230,8 +297,15 @@ export const OntologyGraph: React.FC<OntologyGraphProps> = ({
     return direct;
   }, [edges, visibleNodeSet, visibleNodes]);
 
-  const basePositions = useMemo(() => computeCausalLayout(visibleNodes), [visibleNodes]);
-  const getPos = (id: string) => nodeOverrides[id] || basePositions[id] || { x: 640, y: 380 };
+  const compactCard = viewScope === 'ALL' && visibleNodes.length > 26;
+  const cardWidth = compactCard ? 192 : 210;
+  const cardHeight = compactCard ? 36 : 50;
+  const layout = useMemo(
+    () => computeCausalLayout(visibleNodes, cardWidth, cardHeight),
+    [visibleNodes, cardWidth, cardHeight],
+  );
+  const { viewHeight } = layout;
+  const getPos = (id: string) => nodeOverrides[id] || layout.positions[id] || { x: 640, y: viewHeight / 2 };
 
   const selectedNode = useMemo(
     () => nodes.find((n) => n.id === selectedNodeId) || null,
@@ -259,7 +333,7 @@ export const OntologyGraph: React.FC<OntologyGraphProps> = ({
   const getSvgScale = () => {
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0 || rect.height === 0) return 1;
-    return Math.max(VIEW_W / rect.width, VIEW_H / rect.height);
+    return Math.max(VIEW_W / rect.width, viewHeight / rect.height);
   };
 
   // Scroll wheel intentionally NOT zooming to keep the map stable during page scrolling
@@ -279,11 +353,11 @@ export const OntologyGraph: React.FC<OntologyGraphProps> = ({
       const rect = containerRef.current?.getBoundingClientRect();
       if (!rect) return;
       const offsetX = (rect.width - VIEW_W / viewScale) / 2;
-      const offsetY = (rect.height - VIEW_H / viewScale) / 2;
+      const offsetY = (rect.height - viewHeight / viewScale) / 2;
       const svgX =
         VIEW_W / 2 + ((e.clientX - rect.left - offsetX) * viewScale - (VIEW_W / 2 + pan.x)) / zoom;
       const svgY =
-        VIEW_H / 2 + ((e.clientY - rect.top - offsetY) * viewScale - (VIEW_H / 2 + pan.y)) / zoom;
+        viewHeight / 2 + ((e.clientY - rect.top - offsetY) * viewScale - (viewHeight / 2 + pan.y)) / zoom;
       setNodeOverrides((prev) => ({ ...prev, [draggingNode]: { x: svgX, y: svgY } }));
       return;
     }
@@ -307,7 +381,6 @@ export const OntologyGraph: React.FC<OntologyGraphProps> = ({
   };
 
   const violatedIds = useMemo(() => new Set(violations.map((v) => v.focus_node)), [violations]);
-  const compactCard = viewScope === 'ALL' && visibleNodes.length > 26;
 
   return (
     <div className="h-full w-full min-h-0 overflow-hidden rounded-2xl glass-panel flex flex-col">
@@ -391,7 +464,7 @@ export const OntologyGraph: React.FC<OntologyGraphProps> = ({
         onMouseLeave={handleMouseUp}
         className="relative flex-1 min-h-0 w-full cursor-grab active:cursor-grabbing select-none overflow-hidden"
       >
-        <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} preserveAspectRatio="xMidYMid meet" className="w-full h-full">
+        <svg viewBox={`0 0 ${VIEW_W} ${viewHeight}`} preserveAspectRatio="xMidYMid meet" className="w-full h-full">
           <defs>
             <filter id="glow-crimson" x="-40%" y="-40%" width="180%" height="180%">
               <feGaussianBlur stdDeviation="4" result="blur" />
@@ -419,21 +492,63 @@ export const OntologyGraph: React.FC<OntologyGraphProps> = ({
           </defs>
 
           <g
-            transform={`translate(${VIEW_W / 2 + pan.x}, ${VIEW_H / 2 + pan.y}) scale(${zoom}) translate(${-VIEW_W / 2}, ${-VIEW_H / 2})`}
+            transform={`translate(${VIEW_W / 2 + pan.x}, ${viewHeight / 2 + pan.y}) scale(${zoom}) translate(${-VIEW_W / 2}, ${-viewHeight / 2})`}
           >
             {/* Column Headers */}
             <text x={165} y={32} textAnchor="middle" fill="rgba(148,163,184,0.65)" fontSize={11} fontWeight={600} className="font-mono-tech uppercase">
-              1. Batches &amp; Safety Tags
+              1. Batches, Safety &amp; Manufacturers
             </text>
             <text x={470} y={32} textAnchor="middle" fill="rgba(56,189,248,0.75)" fontSize={11} fontWeight={600} className="font-mono-tech uppercase">
               2. Flight Spare Parts
             </text>
             <text x={795} y={32} textAnchor="middle" fill="rgba(52,211,153,0.75)" fontSize={11} fontWeight={600} className="font-mono-tech uppercase">
-              3. Aircraft &amp; Flights
+              3. Aircraft, Flights &amp; Maintenance
             </text>
             <text x={1135} y={32} textAnchor="middle" fill="rgba(165,180,252,0.8)" fontSize={11} fontWeight={600} className="font-mono-tech uppercase">
               4. 6 Connected Systems
             </text>
+
+            {/* Type-group enclosures sit behind the connections and stay non-interactive. */}
+            {layout.regions.map((region) => {
+              const accent = TYPE_STYLE[region.type]?.accent || '#94a3b8';
+              return (
+                <g key={region.type} pointerEvents="none">
+                  <rect
+                    x={region.x}
+                    y={region.y}
+                    width={region.width}
+                    height={region.height}
+                    rx={12}
+                    fill={accent}
+                    fillOpacity={0.035}
+                    stroke={accent}
+                    strokeOpacity={0.28}
+                    strokeWidth={1}
+                  />
+                  <text
+                    x={region.x + 10}
+                    y={region.y + 13}
+                    fill={accent}
+                    fontSize={11}
+                    fontWeight={700}
+                    className="font-sans"
+                  >
+                    {region.label}
+                  </text>
+                  <text
+                    x={region.x + region.width - 10}
+                    y={region.y + 13}
+                    fill={accent}
+                    fillOpacity={0.65}
+                    textAnchor="end"
+                    fontSize={10}
+                    className="font-mono-tech"
+                  >
+                    {region.count}
+                  </text>
+                </g>
+              );
+            })}
 
             {/* Curved Semantic Connections */}
             {visibleEdges.map((edge) => {
@@ -542,8 +657,8 @@ export const OntologyGraph: React.FC<OntologyGraphProps> = ({
                 fillBg = 'rgba(12, 42, 68, 0.95)';
               }
 
-              const w = compactCard ? 192 : 210;
-              const h = compactCard ? 36 : 50;
+              const w = cardWidth;
+              const h = cardHeight;
               const isSelected = selectedNodeId === node.id;
               const isDimmed = hoveredNeighbors && !hoveredNeighbors.has(node.id);
 

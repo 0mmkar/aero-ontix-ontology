@@ -27,6 +27,7 @@ When an anomaly occurs on a flight spare part (lot recall, unverified FAA/EASA c
 1. **Configure an API Key** (do not commit real keys to a public repo):
    - Copy `backend/.env.example` to `backend/.env` and set `GEMINI_API_KEY=...` (from [Google AI Studio](https://aistudio.google.com/apikey)), **OR**
    - Click the **Key** icon in the top header of the UI to paste a **Google Gemini**, **Groq**, **OpenRouter**, or **OpenAI** API key at runtime.
+   - For Vertex AI, use the Google Cloud and Application Default Credentials settings in `backend/.env.example`. Set `GEMINI_MODEL` to the model available to your project.
 
 2. **Install & Run Backend**:
    ```powershell
@@ -42,4 +43,4 @@ When an anomaly occurs on a flight spare part (lot recall, unverified FAA/EASA c
    npm run dev
    ```
 
-4. Open `http://127.0.0.1:5178/` in your browser (or run `./start_all.ps1` on Windows).
+4. Open `http://127.0.0.1:5178/` in your browser. On Windows, `./start_all.ps1` starts both services in the background using the root `.venv` if present. Backend and frontend logs are written to the repository root.

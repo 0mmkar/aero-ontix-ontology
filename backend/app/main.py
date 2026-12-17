@@ -17,6 +17,7 @@ from .models import (
     NaturalLanguageSparqlRequest,
     ScenarioTriggerRequest,
     SparqlQueryRequest,
+    default_gemini_model,
 )
 from .ontology_engine import OntologyEngine, SHACL_TTL
 from .scenarios import PRESET_SCENARIOS
@@ -156,14 +157,26 @@ AVAILABLE_GEMINI_MODELS = [
     {"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen", "tier": "Flagship Reasoning"},
 ]
 
+configured_model = default_gemini_model()
+if configured_model != AVAILABLE_GEMINI_MODELS[0]["id"]:
+    AVAILABLE_GEMINI_MODELS = [
+        {"id": configured_model, "label": configured_model, "tier": "Configured default"},
+        *[model for model in AVAILABLE_GEMINI_MODELS if model["id"] != configured_model],
+    ]
+
 
 @app.get("/api/health")
 async def health():
     has_key = bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
+    vertex_configured = (
+        os.environ.get("GOOGLE_GENAI_USE_ENTERPRISE", "").lower() == "true"
+        and bool(os.environ.get("GOOGLE_CLOUD_PROJECT"))
+    )
     snap = ontology_engine.get_snapshot()
     return {
         "status": "ok",
-        "gemini_key_configured": has_key,
+        "gemini_key_configured": has_key or vertex_configured,
+        "gemini_provider": "Vertex AI" if vertex_configured and not has_key else "Gemini API",
         "models": AVAILABLE_GEMINI_MODELS,
         "triple_count": snap.triple_count,
         "shacl_conforms": snap.conforms,

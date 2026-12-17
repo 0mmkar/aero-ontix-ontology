@@ -2,8 +2,13 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
+import os
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
+
+
+def default_gemini_model() -> str:
+    return os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 
 class SeverityLevel(str, Enum):
@@ -154,7 +159,7 @@ class ScenarioTriggerRequest(BaseModel):
     part_id: Optional[str] = None
     error_type: Optional[str] = None
     mode: ExecutionMode = ExecutionMode.AUTONOMOUS
-    model: str = "gemini-3.5-flash-lite"
+    model: str = Field(default_factory=default_gemini_model)
     api_key_override: Optional[str] = None
     base_url_override: Optional[str] = None
 
@@ -164,7 +169,7 @@ class ApprovalDecisionRequest(BaseModel):
     approved: bool
     engineer_note: Optional[str] = None
     modified_actions: Optional[List[str]] = None
-    model: str = "gemini-3.5-flash-lite"
+    model: str = Field(default_factory=default_gemini_model)
     api_key_override: Optional[str] = None
     base_url_override: Optional[str] = None
 
@@ -175,7 +180,7 @@ class SparqlQueryRequest(BaseModel):
 
 class NaturalLanguageSparqlRequest(BaseModel):
     question: str
-    model: str = "gemini-3.5-flash-lite"
+    model: str = Field(default_factory=default_gemini_model)
     api_key_override: Optional[str] = None
     base_url_override: Optional[str] = None
 
@@ -183,7 +188,7 @@ class NaturalLanguageSparqlRequest(BaseModel):
 class CopilotChatRequest(BaseModel):
     message: str
     history: List[Dict[str, str]] = Field(default_factory=list)
-    model: str = "gemini-3.5-flash-lite"
+    model: str = Field(default_factory=default_gemini_model)
     api_key_override: Optional[str] = None
     base_url_override: Optional[str] = None
 

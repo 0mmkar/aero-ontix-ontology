@@ -105,11 +105,18 @@ class AgenticOrchestrator:
             or os.environ.get("GEMINI_API_KEY", "").strip()
             or os.environ.get("GOOGLE_API_KEY", "").strip()
         )
-        if not key:
-            raise RuntimeError(
-                "No Cloud API key configured. Enter a Gemini, Groq, OpenRouter, or OpenAI key in API Settings."
+        if key:
+            return genai.Client(enterprise=False, api_key=key, http_options=types.HttpOptions(timeout=45000))
+        if os.environ.get("GOOGLE_GENAI_USE_ENTERPRISE", "").lower() == "true":
+            return genai.Client(
+                enterprise=True,
+                project=os.environ.get("GOOGLE_CLOUD_PROJECT"),
+                location=os.environ.get("GOOGLE_CLOUD_LOCATION", "global"),
+                http_options=types.HttpOptions(timeout=45000),
             )
-        return genai.Client(api_key=key, http_options=types.HttpOptions(timeout=45000))
+        raise RuntimeError(
+            "No Cloud API key configured. Enter a Gemini, Groq, OpenRouter, or OpenAI key in API Settings."
+        )
 
     def _get_openai_client(
         self,
@@ -574,7 +581,24 @@ class AgenticOrchestrator:
             incident.status = IncidentStatus.ANALYZING
             self._emit_sync("phase_change", {"incident_id": inc_id, "phase": "OntoDetect"})
 
-            detected_state: Dict[str, Any] = {"part_id": incident.root_part_id}
+            inventory = self.ontology.list_parts_summary()
+            inventory_ids = {part["part"] for part in inventory}
+            confirmed_part_id = incident.root_part_id
+            if not confirmed_part_id:
+                # Resolve an explicit part ID, serial, or unique serial suffix against the ontology.
+                matches = set()
+                for part in inventory:
+                    serial = part["serial"]
+                    identifiers = (part["part"], serial, serial.rsplit("-", 1)[-1])
+                    if any(re.search(r"(?<!\w)" + re.escape(value) + r"(?!\w)", source_text, re.IGNORECASE)
+                           for value in identifiers if value):
+                        matches.add(part["part"])
+                if len(matches) == 1:
+                    confirmed_part_id = next(iter(matches))
+            if confirmed_part_id and confirmed_part_id not in inventory_ids:
+                raise RuntimeError(f"Spare part {confirmed_part_id} was not found in the ontology.")
+
+            detected_state: Dict[str, Any] = {}
 
             def tool_list_fleet_inventory() -> Dict[str, Any]:
                 return {"parts": self.ontology.list_parts_summary()}
@@ -595,10 +619,13 @@ class AgenticOrchestrator:
                 zero_life: bool = False,
                 part_status: str = "NON_CONFORMING",
             ) -> Dict[str, Any]:
-                detected_state["part_id"] = target_part_id
-                detected_state["category"] = detected_error_category
-                detected_state["reason"] = reason
-                return self.ontology.inject_anomaly(
+                if target_part_id not in inventory_ids:
+                    return {"error": f"Spare part {target_part_id} was not found in the ontology."}
+                if confirmed_part_id and target_part_id != confirmed_part_id:
+                    return {"error": f"The report identifies {confirmed_part_id}. Record the anomaly against that part."}
+                if detected_state:
+                    return {"error": f"An anomaly is already recorded for {detected_state['part_id']}."}
+                result = self.ontology.inject_anomaly(
                     part_id=target_part_id,
                     error_category=detected_error_category,
                     description=reason,
@@ -609,6 +636,11 @@ class AgenticOrchestrator:
                     zero_life=zero_life,
                     part_status=part_status,
                 )
+                if "error" not in result:
+                    detected_state.update(part_id=target_part_id, category=detected_error_category, reason=reason)
+                    incident.root_part_id = target_part_id
+                    incident.error_category = detected_error_category
+                return result
 
             detect_decls = [
                 types.FunctionDeclaration(
@@ -656,10 +688,11 @@ class AgenticOrchestrator:
 
             detect_prompt = (
                 f"Incoming Alert:\n\"\"\"{source_text}\"\"\"\n\n"
-                f"Hint part_id={incident.root_part_id}, hint_mutations={json.dumps(scenario['mutations']) if scenario else 'infer from alert'}.\n"
-                "1. Call list_fleet_inventory to confirm the exact part_id.\n"
-                "2. Call assert_anomaly_and_validate with the matching boolean flags.\n"
-                "3. Write a brief plain-English summary (no markdown headers #, no LaTeX $)."
+                f"Confirmed part_id={confirmed_part_id or 'resolve from inventory'}, hint_mutations={json.dumps(scenario['mutations']) if scenario else 'infer from alert'}.\n"
+                "1. If the part ID is confirmed, use it. Otherwise call list_fleet_inventory to identify the exact part from the alert.\n"
+                "2. Call assert_anomaly_and_validate as soon as the part is identified. The report is the evidence of the defect; do not search for an existing anomaly in the healthy graph. "
+                "For a generic broken or defective part, use detected_error_category=GENERIC_PART_DEFECT, part_status=NON_CONFORMING, and leave specialized flags false unless supported by the report.\n"
+                "3. If the alert cannot be matched to a specific part, explain the ambiguity without recording an anomaly. Otherwise write a brief plain-English summary after recording the anomaly."
             )
 
             detect_summary = self._run_tool_loop(
@@ -683,8 +716,27 @@ class AgenticOrchestrator:
                 max_turns=6,
             )
 
-            resolved_part_id = detected_state.get("part_id") or incident.root_part_id or "PART_HYD_44109"
+            if not detected_state and confirmed_part_id:
+                detect_summary = self._run_tool_loop(
+                    model=model,
+                    incident=incident,
+                    agent_name="OntoDetect",
+                    phase="DETECTION",
+                    system_instruction="Record the confirmed reported defect using the supplied tool, then summarize the result.",
+                    user_prompt=(f"{detect_prompt}\nThe exact part is {confirmed_part_id}. Call assert_anomaly_and_validate now. "
+                                 "For an unspecified defect, use GENERIC_PART_DEFECT and NON_CONFORMING."),
+                    tool_map={"assert_anomaly_and_validate": tool_assert_anomaly_and_validate},
+                    tool_declarations=[decl for decl in detect_decls if decl.name == "assert_anomaly_and_validate"],
+                    api_key_override=api_key_override,
+                    base_url_override=base_url_override,
+                    max_turns=2,
+                )
+            resolved_part_id = detected_state.get("part_id")
+            if not resolved_part_id:
+                raise RuntimeError("No fault was recorded against a confirmed spare part. Provide an exact part ID or serial number and retry.")
             incident.root_part_id = resolved_part_id
+            if detect_summary in ("", "Tool loop completed."):
+                detect_summary = detected_state["reason"]
             incident.root_cause_summary = detect_summary
             _, violations_before = self.ontology.validate_shacl()
             incident.shacl_violations_before = violations_before
@@ -698,11 +750,15 @@ class AgenticOrchestrator:
             blast_holder: Dict[str, BlastRadiusReport] = {}
 
             def tool_traverse_blast_radius(target_part_id: str) -> Dict[str, Any]:
+                if target_part_id != resolved_part_id:
+                    return {"error": f"Analyze the confirmed defective part {resolved_part_id}."}
                 rep = self.ontology.traverse_blast_radius(target_part_id)
                 blast_holder["report"] = rep
                 return rep.model_dump()
 
             def tool_find_alternates(target_part_id: str) -> Dict[str, Any]:
+                if target_part_id != resolved_part_id:
+                    return {"error": f"Find replacements for the confirmed defective part {resolved_part_id}."}
                 return {"alternates": self.ontology.find_alternate_spares(target_part_id)}
 
             blast_decls = [
@@ -871,6 +927,7 @@ Each item must have:
                 "API Error — Check Quota or Switch Cloud API",
                 str(exc),
             )
+            self._emit_sync("incident_completed", {"incident": incident.model_dump()})
             self._emit_snapshot()
             return incident
 
@@ -903,7 +960,9 @@ Each item must have:
             if aircraft_id is None and incident.blast_radius and incident.blast_radius.affected_aircraft:
                 aircraft_id = incident.blast_radius.affected_aircraft[0]["id"]
 
-            resolved_part_id = incident.root_part_id or "PART_HYD_44109"
+            resolved_part_id = incident.root_part_id
+            if not resolved_part_id:
+                raise RuntimeError("Mitigation requires a confirmed defective spare part.")
 
             for act in sorted(incident.channel_actions, key=lambda a: a.priority):
                 act.status = ChannelStepStatus.EXECUTING

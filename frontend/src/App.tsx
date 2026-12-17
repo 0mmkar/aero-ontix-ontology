@@ -48,7 +48,8 @@ export default function App() {
   const [models, setModels] = useState<GeminiModelInfo[]>(DEFAULT_MODELS);
   const [selectedModel, setSelectedModel] = useState('gemini-3.5-flash-lite');
   const [mode, setMode] = useState<ExecutionMode>('AUTONOMOUS');
-  const [apiKeyConfigured, setApiKeyConfigured] = useState(true);
+  const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
+  const [geminiProvider, setGeminiProvider] = useState('Gemini API');
   const [apiKeyOverride, setApiKeyOverride] = useState('');
   const [baseUrlOverride, setBaseUrlOverride] = useState('');
   const [customModelInput, setCustomModelInput] = useState('');
@@ -73,7 +74,11 @@ export default function App() {
       .health()
       .then((h) => {
         setApiKeyConfigured(h.gemini_key_configured);
-        if (h.models?.length) setModels(h.models);
+        if (h.gemini_provider) setGeminiProvider(h.gemini_provider);
+        if (h.models?.length) {
+          setModels(h.models);
+          setSelectedModel(h.models[0].id);
+        }
       })
       .catch(() => {});
 
@@ -321,7 +326,7 @@ export default function App() {
               <div className="mt-2.5 p-3 rounded-xl bg-slate-900/95 border border-white/15 space-y-2.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-slate-300 font-semibold">
-                    Cloud AI API Provider (Gemini / Groq / OpenRouter / OpenAI) • Env Gemini Key:{' '}
+                    Cloud AI API Provider • {geminiProvider}:{' '}
                     {apiKeyConfigured ? 'Connected' : 'Not Set'}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -329,7 +334,7 @@ export default function App() {
                       onClick={() => {
                         setBaseUrlOverride('');
                         setCustomModelInput('');
-                        setSelectedModel('gemini-3.5-flash-lite');
+                        setSelectedModel(models[0].id);
                       }}
                       className="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 cursor-pointer"
                     >
